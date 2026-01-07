@@ -35,6 +35,10 @@ import android.net.resolv.unstable.IDnsResolverUnstableCallback;
 import android.net.shared.PrivateDnsConfig;
 import android.os.RemoteException;
 import android.provider.Settings;
+import android.util.Log;
+
+import java.net.MalformedURLException;
+import java.net.URL;
 
 /**
  * Base interface for DNS configuration service. Allows swapping between legacy DnsManager and new
@@ -109,10 +113,34 @@ public abstract class BaseDnsConfigService {
         if (PRIVATE_DNS_MODE_PROVIDER_HOSTNAME == mode) {
             final String specifier =
                     getStringSetting(context.getContentResolver(), PRIVATE_DNS_SPECIFIER);
-            return new PrivateDnsConfig(specifier, null);
+            // Extract hostname from URL if specifier is a full DoH URL
+            final String hostname = extractHostnameFromSpecifier(specifier);
+            return new PrivateDnsConfig(hostname, null);
         }
 
         return new PrivateDnsConfig(useTls);
+    }
+
+    /**
+     * Extract hostname from a specifier that may be a full URL or just a hostname.
+     * For "https://dns.nextdns.io/config" returns "dns.nextdns.io".
+     * For "dns.quad9.net" returns "dns.quad9.net".
+     */
+    protected static String extractHostnameFromSpecifier(String specifier) {
+        if (specifier == null || specifier.isEmpty()) {
+            return specifier;
+        }
+        if (specifier.startsWith("https://")) {
+            try {
+                URL url = new URL(specifier);
+                return url.getHost();
+            } catch (MalformedURLException e) {
+                Log.w(BaseDnsConfigService.class.getSimpleName(),
+                        "Failed to parse URL: " + specifier, e);
+                return specifier;
+            }
+        }
+        return specifier;
     }
 
     private static String getStringSetting(ContentResolver cr, String which) {

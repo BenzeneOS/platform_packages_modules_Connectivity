@@ -198,10 +198,13 @@ public class DnsManager extends BaseDnsConfigService {
         }
 
         private void updateTrackedDnses(String[] ipAddresses, String hostname) {
+            // Normalize hostname: extract from URL if it's a full DoH URL.
+            // This ensures the tracking key matches validation events from DnsResolver.
+            final String normalizedHostname = extractHostnameFromSpecifier(hostname);
             Set<Pair<String, InetAddress>> latestDnses = new HashSet<>();
             for (String ipAddress : ipAddresses) {
                 try {
-                    latestDnses.add(new Pair(hostname,
+                    latestDnses.add(new Pair(normalizedHostname,
                             InetAddresses.parseNumericAddress(ipAddress)));
                 } catch (IllegalArgumentException e) {}
             }
@@ -484,9 +487,13 @@ public class DnsManager extends BaseDnsConfigService {
         return !identical;
     }
 
-    private static boolean updateWithPrivateDnsConfig(@NonNull ResolverParamsParcel paramsParcel,
+    private boolean updateWithPrivateDnsConfig(@NonNull ResolverParamsParcel paramsParcel,
             @NonNull LinkProperties lp, @NonNull PrivateDnsConfig privateDnsCfg) {
-        final String tlsName = privateDnsCfg.inStrictMode() ? privateDnsCfg.hostname : "";
+        // Pass the original specifier (may be full URL) to DnsResolver for DoH URL construction.
+        // The hostname extraction for DNS resolution happens in getPrivateDnsConfig().
+        final String specifier = privateDnsCfg.inStrictMode()
+                ? Settings.Global.getString(mContentResolver, PRIVATE_DNS_SPECIFIER) : "";
+        final String tlsName = specifier != null ? specifier : "";
         final String[] tlsServers = getTlsServers(lp, privateDnsCfg);
         final DohParamsParcel dohParamsParcel = makeDohParamsParcel(privateDnsCfg, lp);
 
